@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Feedback Sentiment Analyzer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    .fade-in { animation: fadeIn .6s ease-out forwards; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .glass {
+      background: rgba(255, 255, 255, 0.6);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 24px;
+    }
+  </style>
+</head>
+
+<body class="bg-gradient-to-br from-blue-100 via-purple-100 to-pink-100 min-h-screen flex items-center justify-center p-6">
+
+  <div class="max-w-2xl w-full glass p-8 shadow-2xl fade-in">
+
+    <div class="flex items-center justify-between mb-6">
+      <h1 class="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 text-transparent bg-clip-text">
+        Feedback Analyzer
+      </h1>
+
+      <a href="/dashboard"
+        class="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-blue-600 text-white shadow hover:scale-105 transition">
+        Dashboard 📊
+      </a>
+    </div>
+
+    <form id="feedback-form" class="space-y-4">
+      <textarea id="feedback"
+        class="w-full h-36 p-4 rounded-2xl bg-white/70 border border-gray-300
+               focus:ring-4 focus:ring-purple-300 focus:outline-none transition"
+        placeholder="Example: The website is very slow and keeps crashing..."
+      ></textarea>
+
+      <button type="submit"
+        class="w-full py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 text-white 
+               text-lg font-semibold shadow-lg hover:scale-105 transition-all">
+        Analyze Feedback 🚀
+      </button>
+    </form>
+
+    <p id="error-msg" class="text-red-600 text-sm mt-2 hidden"></p>
+
+    <!-- RESULT SECTION -->
+    <div id="result-section" class="mt-10 hidden fade-in">
+
+      <div id="sentiment-badge"
+        class="inline-block px-4 py-1 rounded-full text-sm font-semibold shadow mb-3">
+      </div>
+
+      <p id="confidence-text" class="text-sm text-gray-700"></p>
+
+      <!-- 🌈 Animated Sentiment Gauge -->
+      <div class="flex justify-center mt-6">
+        <div class="relative w-64 h-32">
+
+          <!-- Gauge Track -->
+          <svg viewBox="0 0 100 50" class="w-full">
+            <path d="M10,50 A40,40 0 0,1 90,50"
+                  fill="none"
+                  stroke="#e5e7eb"
+                  stroke-width="8"/>
+
+            <!-- Gauge Fill -->
+            <path id="gauge-fill"
+                  d="M10,50 A40,40 0 0,1 90,50"
+                  fill="none"
+                  stroke="green"
+                  stroke-width="8"
+                  stroke-dasharray="126"
+                  stroke-dashoffset="126"
+                  stroke-linecap="round"
+                  style="transition: stroke-dashoffset 1.2s ease, stroke 0.5s;">
+            </path>
+          </svg>
+
+          <!-- Needle -->
+          <div id="needle"
+            class="absolute left-1/2 bottom-0 origin-bottom w-1 h-20 bg-gray-800 rounded-full shadow-md"
+            style="transform: translateX(-50%) rotate(-90deg); transition: transform 1s ease;">
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Gauge Label -->
+      <p id="gauge-label" class="text-center text-lg font-semibold mt-2 text-gray-700"></p>
+
+      <!-- Suggestion -->
+      <div class="mt-6 p-4 rounded-2xl bg-white/70 border shadow-inner">
+        <h2 class="text-lg font-semibold text-gray-800 mb-2">Suggestion 💡</h2>
+        <pre id="suggestion-text" class="text-gray-700 whitespace-pre-wrap"></pre>
+      </div>
+
+    </div>
+  </div>
+
+
+  <!-- Frontend JS -->
+  <script>
+    const form = document.getElementById("feedback-form");
+    const textarea = document.getElementById("feedback");
+    const result = document.getElementById("result-section");
+    const errorMsg = document.getElementById("error-msg");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      let feedback = textarea.value.trim();
+      if (!feedback) {
+        errorMsg.textContent = "Please enter feedback.";
+        errorMsg.classList.remove("hidden");
+        return;
+      }
+      errorMsg.classList.add("hidden");
+
+      const response = await fetch("/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ feedback })
+      });
+
+      const data = await response.json();
+
+      // Badge styling
+      const badge = document.getElementById("sentiment-badge");
+
+      if (data.sentiment === "Positive")
+        badge.className = "inline-block px-4 py-1 rounded-full bg-green-200 text-green-800 shadow";
+      else if (data.sentiment === "Negative")
+        badge.className = "inline-block px-4 py-1 rounded-full bg-red-200 text-red-800 shadow";
+      else
+        badge.className = "inline-block px-4 py-1 rounded-full bg-yellow-200 text-yellow-800 shadow";
+
+      badge.textContent = "Sentiment: " + data.sentiment;
+      document.getElementById("confidence-text").textContent =
+        "Confidence: " + (data.confidence * 100).toFixed(1) + "%";
+
+      // 🌈 GAUGE ANIMATION
+      const needle = document.getElementById("needle");
+      const gaugeFill = document.getElementById("gauge-fill");
+      const gaugeLabel = document.getElementById("gauge-label");
+
+      let angle = -90 + (data.confidence * 180);
+      needle.style.transform = `translateX(-50%) rotate(${angle}deg)`;
+
+      let fillAmount = 126 - (data.confidence * 126);
+      gaugeFill.style.strokeDashoffset = fillAmount;
+
+      if (data.sentiment === "Positive") {
+        gaugeFill.style.stroke = "#22c55e";
+        gaugeLabel.textContent = "Positive 😊";
+      } else if (data.sentiment === "Negative") {
+        gaugeFill.style.stroke = "#ef4444";
+        gaugeLabel.textContent = "Negative 😟";
+      } else {
+        gaugeFill.style.stroke = "#eab308";
+        gaugeLabel.textContent = "Neutral 😐";
+      }
+
+      // Suggestion
+      document.getElementById("suggestion-text").textContent = data.suggestion;
+
+      result.classList.remove("hidden");
+      result.scrollIntoView({ behavior: "smooth" });
+    });
+  </script>
+
+</body>
+</html>
